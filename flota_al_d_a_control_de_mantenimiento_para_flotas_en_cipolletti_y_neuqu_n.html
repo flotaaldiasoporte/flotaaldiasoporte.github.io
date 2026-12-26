@@ -1,0 +1,1923 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Flota al Día · Control de mantenimiento para flotas en Cipolletti y Neuquén</title>
+  <meta name="description" content="Tablero simple de mantenimiento preventivo y vencimientos de RTO por kilómetro o fecha para pymes y contratistas de Cipolletti y Neuquén. Piloto gratis de 30 días." />
+  <style>
+    :root {
+      /* Paleta sobria (Material 3 surface tones + contraste AA+) */
+      --bg: #f4f6f8;
+      --surface: #ffffff;
+      --surface-variant: #eceff3;
+      --ink: #14191f;
+      --ink-muted: #4b5563;
+      --border: #d8dee6;
+      --accent: #182028;
+      --accent-hover: #0d1217;
+      --accent-soft: #e6ebf0;
+      --signal: #b45309;
+      --signal-light: #f59e0b;
+
+      /* Estados semánticos */
+      --ok: #1b653e;
+      --ok-bg: #e7f4ec;
+      --warn: #8a4b02;
+      --warn-bg: #fcf2e3;
+      --due: #9f2219;
+      --due-bg: #fbe9e7;
+      --focus: #1d4ed8;
+
+      /* Escala fija de z-index */
+      --z-sticky: 20;
+      --z-nav: 30;
+      --z-backdrop: 40;
+      --z-drawer: 50;
+
+      /* Escala 4/8px y radios */
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-6: 24px;
+      --space-8: 32px;
+      --space-10: 40px;
+      --space-12: 48px;
+      --space-16: 64px;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-pill: 999px;
+
+      /* Dimensiones de layout adaptable */
+      --margin: 16px;
+      --rail-w: 88px;
+      --bottom-nav-h: 72px;
+      --list-w: 360px;
+      --touch-min: 48px;
+      --reading-max: 66ch;
+      --content-max: 1180px;
+
+      /* Movimiento (cubic-bezier de llegada) */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --t-fast: 140ms;
+      --t-state: 190ms;
+      --t-sheet-in: 280ms;
+      --t-sheet-out: 180ms;
+
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    @media (min-width: 600px) {
+      :root { --margin: 24px; }
+    }
+    @media (min-width: 1200px) {
+      :root { --list-w: 412px; }
+    }
+    @media (min-width: 1600px) {
+      :root { --content-max: 1360px; }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      padding-block-end: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
+    }
+
+    @media (min-width: 600px) {
+      body {
+        padding-block-end: 0;
+        padding-inline-start: calc(var(--rail-w) + env(safe-area-inset-left));
+      }
+    }
+
+    a { color: inherit; }
+
+    :focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.9em;
+    }
+
+    /* Tipografía equilibrada y protección contra desbordes */
+    h1, h2, h3 {
+      text-wrap: balance;
+      overflow-wrap: break-word;
+    }
+    p {
+      text-wrap: pretty;
+      overflow-wrap: break-word;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ================= Animaciones coreografiadas ================= */
+    @keyframes hero-enter-main {
+      from { opacity: 0; transform: translateY(14px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes hero-enter-support {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes panel-swap {
+      from { opacity: 0.35; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .hero-main-col {
+      animation: hero-enter-main 420ms var(--ease-out) both;
+      min-width: 0;
+    }
+    .hero-support-col {
+      animation: hero-enter-support 360ms var(--ease-out) 80ms both;
+      min-width: 0;
+    }
+    .detail-swap {
+      animation: panel-swap var(--t-state) var(--ease-out);
+    }
+
+    /* Respeto estricto a movimiento reducido: sin desplazamiento ni retraso, solo opacidad */
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .hero-main-col,
+      .hero-support-col,
+      .detail-swap {
+        animation: none !important;
+      }
+      .drawer,
+      .drawer-backdrop {
+        transition-duration: 120ms !important;
+        transform: none !important;
+      }
+    }
+
+    /* ================= Navegación adaptable ================= */
+    .top-bar {
+      position: sticky;
+      top: 0;
+      z-index: var(--z-sticky);
+      background: rgba(244, 246, 248, 0.94);
+      backdrop-filter: blur(10px);
+      border-block-end: 1px solid var(--border);
+      padding-block-start: env(safe-area-inset-top);
+      padding-inline: max(var(--margin), env(safe-area-inset-left)) max(var(--margin), env(safe-area-inset-right));
+    }
+
+    .top-bar-inner {
+      max-width: var(--content-max);
+      margin-inline: auto;
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 16px;
+      min-height: var(--touch-min);
+      flex-shrink: 0;
+    }
+
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+
+    .config-status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--signal-light);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .config-status-dot.ready {
+      background: var(--ok);
+    }
+
+    /* Riel lateral (>= 600px) */
+    .nav-rail { display: none; }
+
+    @media (min-width: 600px) {
+      .nav-rail {
+        position: fixed;
+        inset-block: 0;
+        inset-inline-start: 0;
+        width: calc(var(--rail-w) + env(safe-area-inset-left));
+        padding-inline-start: env(safe-area-inset-left);
+        padding-block: calc(var(--space-4) + env(safe-area-inset-top)) calc(var(--space-4) + env(safe-area-inset-bottom));
+        background: var(--surface);
+        border-inline-end: 1px solid var(--border);
+        z-index: var(--z-nav);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-4);
+      }
+
+      .rail-group {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-2);
+        width: 100%;
+        padding-inline: var(--space-2);
+      }
+
+      .rail-item {
+        width: 100%;
+        min-height: 56px;
+        border: none;
+        background: transparent;
+        border-radius: var(--radius-md);
+        color: var(--ink-muted);
+        text-decoration: none;
+        font: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        cursor: pointer;
+        padding: var(--space-1);
+        transition: background var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+      }
+
+      .rail-item:hover {
+        background: var(--surface-variant);
+        color: var(--ink);
+      }
+
+      .rail-item[aria-current="true"] {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+    }
+
+    /* Barra inferior (< 600px: Compact) */
+    .bottom-nav {
+      position: fixed;
+      inset-block-end: 0;
+      inset-inline: 0;
+      z-index: var(--z-nav);
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      border-block-start: 1px solid var(--border);
+      padding-block-end: env(safe-area-inset-bottom);
+      padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    @media (min-width: 600px) {
+      .bottom-nav { display: none; }
+    }
+
+    .bottom-item {
+      min-height: var(--bottom-nav-h);
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      text-decoration: none;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      cursor: pointer;
+      padding: var(--space-2) var(--space-1);
+      transition: color var(--t-fast) var(--ease-out);
+    }
+
+    .bottom-item[aria-current="true"] {
+      color: var(--accent);
+    }
+
+    .bottom-item svg,
+    .rail-item svg {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+
+    /* ================= Botones (mínimo 48px táctil) ================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-2);
+      min-height: var(--touch-min);
+      padding-inline: 20px;
+      padding-block: 10px;
+      border-radius: var(--radius-sm);
+      font: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: background var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out), opacity var(--t-fast) var(--ease-out);
+    }
+
+    .btn:active { opacity: 0.88; }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border);
+    }
+    .btn-secondary:hover { border-color: #adb6c2; }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink);
+      border-color: var(--border);
+      padding-inline: 12px;
+      font-size: 14px;
+    }
+    .btn-ghost:hover { background: var(--surface-variant); }
+
+    .btn-danger-outline {
+      background: var(--due-bg);
+      color: var(--due);
+      border-color: #eab9b5;
+    }
+
+    @media (max-width: 420px) {
+      #configBtnLabel {
+        display: none;
+      }
+      #openConfigTop {
+        min-width: var(--touch-min);
+        padding-inline: 0;
+      }
+    }
+
+    /* ================= Contenedores y secciones ================= */
+    .container {
+      width: 100%;
+      max-width: var(--content-max);
+      margin-inline: auto;
+      padding-inline: max(var(--margin), env(safe-area-inset-left)) max(var(--margin), env(safe-area-inset-right));
+    }
+
+    section {
+      padding-block: var(--space-12);
+    }
+
+    @media (min-width: 840px) {
+      section { padding-block: var(--space-16); }
+    }
+
+    section.surface {
+      background: var(--surface);
+      border-block: 1px solid var(--border);
+    }
+
+    h1 {
+      margin: 0 0 var(--space-4);
+      font-size: clamp(30px, 4.3vw, 48px);
+      line-height: 1.08;
+      font-weight: 800;
+      max-width: 17ch;
+    }
+
+    h2 {
+      margin: 0 0 var(--space-3);
+      font-size: clamp(24px, 2.8vw, 32px);
+      line-height: 1.18;
+      font-weight: 700;
+    }
+
+    h3 {
+      margin: 0 0 var(--space-2);
+      font-size: 17px;
+      line-height: 1.3;
+    }
+
+    .lead {
+      margin: 0 0 var(--space-6);
+      font-size: clamp(16px, 1.8vw, 18px);
+      color: var(--ink-muted);
+      max-width: 52ch;
+    }
+
+    .section-desc {
+      margin: 0 0 var(--space-8);
+      font-size: 16px;
+      color: var(--ink-muted);
+      max-width: var(--reading-max);
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3);
+      align-items: center;
+    }
+
+    .action-note {
+      margin: var(--space-4) 0 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    /* ================= Hero (con presencia industrial en bloque derecho) ================= */
+    .hero {
+      padding-block: var(--space-10) var(--space-12);
+    }
+
+    @media (min-width: 840px) {
+      .hero { padding-block: var(--space-16) var(--space-12); }
+    }
+
+    .hero-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-8);
+      align-items: center;
+    }
+
+    @media (min-width: 1024px) {
+      .hero-layout {
+        grid-template-columns: 1.12fr 0.88fr;
+        gap: var(--space-12);
+      }
+    }
+
+    /* Tarjeta oscura de alto contraste (un solo gesto decisivo para romper lo plano) */
+    .hero-snapshot {
+      background: var(--accent);
+      color: #f8fafc;
+      border-radius: var(--radius-lg);
+      padding: var(--space-6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+
+    .snapshot-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-2);
+      padding-block-end: var(--space-3);
+      border-block-end: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 13px;
+      color: #cbd5e1;
+    }
+
+    .snapshot-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: var(--space-4);
+    }
+
+    .snap-item {
+      min-width: 0;
+    }
+
+    .snap-val {
+      font-size: clamp(22px, 2.5vw, 28px);
+      font-weight: 800;
+      line-height: 1.15;
+      color: #ffffff;
+    }
+
+    .snap-label {
+      font-size: 13px;
+      color: #cbd5e1;
+      margin-top: 4px;
+    }
+
+    .snap-alert {
+      background: rgba(245, 158, 11, 0.16);
+      border-inline-start: 3px solid var(--signal-light);
+      padding: var(--space-3) var(--space-4);
+      border-radius: 6px;
+      font-size: 14px;
+      color: #fef3c7;
+    }
+
+    /* ================= Patrón Lista–Detalle adaptable ================= */
+    .list-detail-shell {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      container-type: inline-size;
+    }
+
+    .ld-header {
+      padding: var(--space-4) var(--space-6);
+      border-block-end: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .ld-title {
+      font-weight: 700;
+      font-size: 16px;
+    }
+
+    .ld-caption {
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .ld-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+
+    @media (min-width: 840px) {
+      .ld-grid {
+        grid-template-columns: var(--list-w) 1fr;
+      }
+    }
+
+    .unit-list {
+      border-block-end: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    @media (min-width: 840px) {
+      .unit-list {
+        border-block-end: none;
+        border-inline-end: 1px solid var(--border);
+      }
+    }
+
+    .unit-btn {
+      width: 100%;
+      min-height: 68px;
+      padding: var(--space-3) var(--space-4);
+      border: none;
+      border-block-end: 1px solid #eceff3;
+      background: transparent;
+      text-align: start;
+      font: inherit;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      min-width: 0;
+      transition: background var(--t-fast) var(--ease-out);
+    }
+
+    .unit-btn:last-child { border-block-end: none; }
+    .unit-btn:hover { background: #f8fafc; }
+
+    .unit-btn[aria-selected="true"] {
+      background: var(--accent-soft);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .unit-info { min-width: 0; flex: 1; }
+
+    .unit-name {
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .unit-sub {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .status {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .status-ok { color: var(--ok); background: var(--ok-bg); }
+    .status-warn { color: var(--warn); background: var(--warn-bg); }
+    .status-due { color: var(--due); background: var(--due-bg); }
+
+    .unit-detail {
+      padding: var(--space-6);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: var(--space-4);
+      background: #fcfcfd;
+      min-width: 0;
+    }
+
+    .detail-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: var(--space-4);
+    }
+
+    .metric-box {
+      padding: var(--space-3) var(--space-4);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      min-width: 0;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .metric-val {
+      font-size: 16px;
+      font-weight: 700;
+      margin-top: 4px;
+      overflow-wrap: anywhere;
+    }
+
+    .detail-note {
+      font-size: 14px;
+      color: var(--ink-muted);
+      margin: 0;
+    }
+
+    .empty-state {
+      padding: var(--space-8) var(--space-6);
+      text-align: center;
+      color: var(--ink-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-3);
+    }
+
+    /* ================= Grilla de problemas ================= */
+    .cols-3 {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-6);
+    }
+
+    @media (min-width: 600px) {
+      .cols-3 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (min-width: 840px) {
+      .cols-3 { grid-template-columns: repeat(3, 1fr); gap: var(--space-8); }
+    }
+
+    .card-plain {
+      padding-block-start: var(--space-4);
+      border-block-start: 2px solid var(--border);
+      min-width: 0;
+    }
+
+    .card-plain p {
+      margin: 0;
+      font-size: 15px;
+      color: var(--ink-muted);
+    }
+
+    /* Lista de beneficios */
+    .check-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-4);
+    }
+
+    @media (min-width: 840px) {
+      .check-list {
+        grid-template-columns: repeat(2, 1fr);
+        gap: var(--space-6) var(--space-10);
+      }
+    }
+
+    .check-list li {
+      display: flex;
+      gap: var(--space-3);
+      align-items: flex-start;
+      font-size: 15px;
+      min-width: 0;
+    }
+
+    .check-icon {
+      width: 20px;
+      height: 20px;
+      margin-top: 2px;
+      color: var(--ok);
+      flex-shrink: 0;
+    }
+
+    /* Pasos */
+    .steps {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-6);
+      counter-reset: step;
+    }
+
+    @media (min-width: 840px) {
+      .steps { grid-template-columns: repeat(3, 1fr); gap: var(--space-8); }
+    }
+
+    .steps li {
+      counter-increment: step;
+      padding-top: var(--space-4);
+      border-top: 2px solid var(--border);
+      min-width: 0;
+    }
+
+    .steps li::before {
+      content: "Paso " counter(step);
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: var(--space-1);
+    }
+
+    .steps li strong {
+      display: block;
+      font-size: 16px;
+      margin-bottom: var(--space-1);
+    }
+
+    .steps li p {
+      margin: 0;
+      font-size: 15px;
+      color: var(--ink-muted);
+    }
+
+    /* ================= Estimador (pico visual en contraste oscuro) ================= */
+    .calc-panel {
+      background: var(--accent);
+      color: #f8fafc;
+      border-radius: var(--radius-lg);
+      padding: var(--space-6);
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-6);
+      align-items: center;
+    }
+
+    @media (min-width: 840px) {
+      .calc-panel {
+        grid-template-columns: 1fr var(--list-w);
+        padding: var(--space-8);
+        gap: var(--space-10);
+      }
+    }
+
+    .field { min-width: 0; }
+
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: var(--space-3);
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: var(--space-3);
+      color: #e2e8f0;
+    }
+
+    .field output {
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      min-height: var(--touch-min);
+      accent-color: var(--signal-light);
+      cursor: pointer;
+    }
+
+    .range-scale {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .price-box {
+      padding: var(--space-6);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: var(--radius-md);
+      min-width: 0;
+    }
+
+    .price-label {
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .price-value {
+      font-size: clamp(32px, 4vw, 40px);
+      font-weight: 800;
+      margin: 4px 0;
+      color: var(--accent);
+    }
+
+    .price-sub {
+      font-size: 14px;
+      color: var(--ink-muted);
+      margin: 0;
+    }
+
+    .price-compare {
+      margin-top: var(--space-3);
+      padding-top: var(--space-3);
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    /* ================= Formulario + FAQ ================= */
+    .split-layout {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-8);
+      align-items: start;
+    }
+
+    @media (min-width: 840px) {
+      .split-layout {
+        grid-template-columns: 0.9fr 1.1fr;
+        gap: var(--space-12);
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: var(--space-6);
+      min-width: 0;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: var(--space-3);
+    }
+
+    @media (min-width: 600px) {
+      .form-grid { grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: var(--space-3);
+      min-width: 0;
+    }
+
+    .input-group label {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .input-group input,
+    .input-group select {
+      width: 100%;
+      font: inherit;
+      font-size: 15px;
+      min-height: var(--touch-min);
+      padding-inline: 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid #c3cad3;
+      background: #ffffff;
+      color: var(--ink);
+    }
+
+    .input-group input:focus,
+    .input-group select:focus {
+      border-color: var(--accent);
+      outline: none;
+      box-shadow: 0 0 0 2px rgba(24, 32, 40, 0.14);
+    }
+
+    .form-feedback {
+      margin-top: var(--space-4);
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--radius-sm);
+      background: var(--ok-bg);
+      color: var(--ok);
+      font-size: 14px;
+      display: none;
+      overflow-wrap: anywhere;
+    }
+
+    .form-error {
+      margin-top: var(--space-3);
+      padding: var(--space-3) var(--space-4);
+      border-radius: var(--radius-sm);
+      background: var(--due-bg);
+      color: var(--due);
+      font-size: 14px;
+      display: none;
+      overflow-wrap: anywhere;
+    }
+
+    /* FAQ */
+    .faq { max-width: var(--reading-max); }
+
+    details {
+      border-block-end: 1px solid var(--border);
+      padding-block: var(--space-2);
+    }
+
+    summary {
+      font-weight: 600;
+      font-size: 16px;
+      min-height: var(--touch-min);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-4);
+    }
+
+    summary::-webkit-details-marker { display: none; }
+
+    details p {
+      margin: 0 0 var(--space-4);
+      color: var(--ink-muted);
+      font-size: 15px;
+    }
+
+    /* ================= Drawer / Bottom Sheet de configuración (transform + opacity) ================= */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: var(--z-backdrop);
+      background: rgba(15, 20, 26, 0.44);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity var(--t-sheet-out) var(--ease-out);
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+      transition-duration: var(--t-sheet-in);
+    }
+
+    .drawer {
+      position: fixed;
+      z-index: var(--z-drawer);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 18px 48px rgba(15, 20, 26, 0.22);
+      pointer-events: none;
+      visibility: hidden;
+      transition: transform var(--t-sheet-out) var(--ease-out), visibility 0s linear var(--t-sheet-out);
+    }
+
+    .drawer.open {
+      pointer-events: auto;
+      visibility: visible;
+      transform: translate3d(0, 0, 0);
+      transition: transform var(--t-sheet-in) var(--ease-out), visibility 0s linear 0s;
+    }
+
+    @media (max-width: 599px) {
+      .drawer {
+        inset-inline: 0;
+        inset-block-end: 0;
+        max-height: 88dvh;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        padding-block-end: env(safe-area-inset-bottom);
+        transform: translate3d(0, 100%, 0);
+      }
+    }
+
+    @media (min-width: 600px) {
+      .drawer {
+        inset-block: 0;
+        inset-inline-end: 0;
+        width: min(420px, 100vw);
+        border-inline-start: 1px solid var(--border);
+        padding-block-start: env(safe-area-inset-top);
+        padding-block-end: env(safe-area-inset-bottom);
+        transform: translate3d(100%, 0, 0);
+      }
+    }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      padding: var(--space-4) var(--space-6);
+      border-block-end: 1px solid var(--border);
+    }
+
+    .drawer-head h2 {
+      font-size: 18px;
+      margin: 0;
+    }
+
+    .drawer-body {
+      padding: var(--space-6);
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+
+    .helper {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin: 2px 0 0;
+      overflow-wrap: anywhere;
+    }
+
+    .code-snippet {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: var(--space-3);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      color: var(--ink);
+    }
+
+    .drawer-footer {
+      padding: var(--space-4) var(--space-6);
+      border-block-start: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      justify-content: flex-end;
+    }
+
+    footer {
+      border-block-start: 1px solid var(--border);
+      padding-block: var(--space-8);
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+  </style>
+</head>
+<body>
+  <!-- Riel lateral adaptable (>= 600px) -->
+  <nav class="nav-rail" aria-label="Navegación principal">
+    <div class="rail-group">
+      <a class="brand" href="#inicio" aria-label="Inicio Flota al Día">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 17H3v-6l2-5h14l2 5v6h-2M5 17a2 2 0 1 0 4 0m6 0a2 2 0 1 0 4 0M9 17h6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </a>
+      <a class="rail-item" href="#inicio" data-nav="inicio" aria-current="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" stroke-linejoin="round"/></svg>
+        <span>Inicio</span>
+      </a>
+      <a class="rail-item" href="#tablero" data-nav="tablero">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="13" width="7" height="7" rx="1.5"/></svg>
+        <span>Tablero</span>
+      </a>
+      <a class="rail-item" href="#estimador" data-nav="estimador">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2" stroke-linecap="round"/></svg>
+        <span>Precio</span>
+      </a>
+      <a class="rail-item" href="#solicitud" data-nav="solicitud">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke-linejoin="round"/></svg>
+        <span>Piloto</span>
+      </a>
+    </div>
+    <div class="rail-group">
+      <button type="button" class="rail-item" id="openConfigRail" aria-haspopup="dialog" aria-label="Configurar enlaces de Google Form y WhatsApp">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Enlaces</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Barra superior compacta -->
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <a class="brand" href="#inicio">Flota al Día</a>
+      <div class="top-actions">
+        <button type="button" class="btn btn-ghost" id="openConfigTop" aria-haspopup="dialog" aria-label="Configurar enlaces de captura">
+          <span class="config-status-dot" id="configDot" aria-hidden="true"></span>
+          <span id="configBtnLabel">Configurar enlaces</span>
+        </button>
+        <a class="btn btn-primary" href="#solicitud">Piloto gratis</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="inicio">
+    <!-- Hero -->
+    <div class="hero">
+      <div class="container hero-layout">
+        <div class="hero-main-col">
+          <h1>Controlá el mantenimiento y las RTO de tu flota sin perder tiempo en planillas.</h1>
+          <p class="lead">Alertas por kilometraje o fecha para contratistas y pymes de Cipolletti y Neuquén que operan entre 3 y 15 vehículos. Implementación en 48 horas y 30 días gratis para probarlo en la calle.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="#solicitud">Pedir mi piloto gratis</a>
+            <a class="btn btn-secondary" href="#tablero">Ver ejemplo interactivo</a>
+          </div>
+          <p class="action-note">3 cupos de piloto disponibles este mes · Sin tarjeta ni compromiso de permanencia.</p>
+        </div>
+
+        <aside class="hero-snapshot hero-support-col" aria-label="Resumen operativo del piloto">
+          <div class="snapshot-head">
+            <span>Programa piloto · Alto Valle</span>
+            <span>Cupos limitados</span>
+          </div>
+          <div class="snapshot-grid">
+            <div class="snap-item">
+              <div class="snap-val tabular">30 días</div>
+              <div class="snap-label">Prueba gratis sin tarjeta</div>
+            </div>
+            <div class="snap-item">
+              <div class="snap-val tabular">48 hs</div>
+              <div class="snap-label">Alta inicial de tu flota</div>
+            </div>
+            <div class="snap-item">
+              <div class="snap-val tabular">3 – 15</div>
+              <div class="snap-label">Unidades ideales por cuenta</div>
+            </div>
+            <div class="snap-item">
+              <div class="snap-val tabular">$119.240</div>
+              <div class="snap-label">RTO N1 Río Negro (oct–dic 2026)</div>
+            </div>
+          </div>
+          <div class="snap-alert">
+            <strong>Regla doble:</strong> cada service y vencimiento avisa por <strong>kilómetros o fecha</strong>, lo que ocurra primero.
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <!-- Patrón Lista–Detalle adaptable -->
+    <section class="surface" id="tablero">
+      <div class="container">
+        <h2>Vista de ejemplo: lista y detalle de unidades</h2>
+        <p class="section-desc">Tocá cualquier vehículo para revisar sus próximos vencimientos. En pantallas anchas la lista y el detalle conviven lado a lado; en celular se apilan conservando la unidad elegida.</p>
+
+        <div class="list-detail-shell">
+          <div class="ld-header">
+            <span class="ld-title">Flota contratista · Alto Valle</span>
+            <span class="ld-caption">Datos de ejemplo</span>
+          </div>
+          <div class="ld-grid">
+            <div class="unit-list" role="tablist" aria-label="Unidades de ejemplo" id="unitList"></div>
+            <div class="unit-detail" id="unitDetail" role="tabpanel" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Problemas -->
+    <section id="problemas">
+      <div class="container">
+        <h2>Lo que te frena una camioneta en plena obra</h2>
+        <p class="section-desc">En flotas chicas el mantenimiento suele depender de la memoria o de papeles en la guantera. Un solo vencimiento olvidado sale más caro que todo el año de control.</p>
+        <div class="cols-3">
+          <div class="card-plain">
+            <h3>Services pasados</h3>
+            <p>Estirar el aceite, los filtros o la correa de distribución en una pick-up diésel termina en turbo, inyectores o motor parado en el peor momento.</p>
+          </div>
+          <div class="card-plain">
+            <h3>RTO y seguros vencidos</h3>
+            <p>La RTO para utilitarios (N1) y carga cuesta desde <span class="tabular">$119.240</span> en Río Negro; salir con la oblea vencida te expone a multas y frenadas de ingreso a obra.</p>
+          </div>
+          <div class="card-plain">
+            <h3>Gastos sin trazabilidad</h3>
+            <p>Facturas sueltas, fotos por WhatsApp y ningún lugar claro para saber qué vehículo está pidiendo taller o cuánto gastaste este semestre.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Qué incluye -->
+    <section class="surface" id="incluye">
+      <div class="container">
+        <h2>Qué incluye el piloto gratis de 30 días</h2>
+        <p class="section-desc">Arrancás con tus unidades reales y soporte directo desde Neuquén y Cipolletti, sin instalar programas pesados.</p>
+        <ul class="check-list">
+          <li>
+            <svg class="check-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10.5l4 4 8-9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><strong>Carga inicial hecha por nosotros:</strong> registramos patentes, kilometraje actual, último service y fecha de RTO.</span>
+          </li>
+          <li>
+            <svg class="check-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10.5l4 4 8-9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><strong>Regla por km o fecha:</strong> cada servicio avisa con lo que ocurra primero, adaptado a uso intensivo o urbano.</span>
+          </li>
+          <li>
+            <svg class="check-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10.5l4 4 8-9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><strong>Acceso desde PC y celular:</strong> revisá el semáforo de estado (al día, próximo o urgente) desde la oficina o la calle.</span>
+          </li>
+          <li>
+            <svg class="check-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10.5l4 4 8-9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span><strong>Datos siempre tuyos:</strong> historial ordenado y exportable a planilla cuando lo necesites.</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Cómo arranca -->
+    <section id="como-funciona">
+      <div class="container">
+        <h2>Cómo arranca en 48 horas</h2>
+        <p class="section-desc">Sin capacitaciones largas ni configuraciones complicadas para tu equipo.</p>
+        <ol class="steps">
+          <li>
+            <strong>Completás la solicitud en 1 minuto</strong>
+            <p>Nos dejás tu rubro, cuántas unidades manejás y qué querés ordenar primero (service, RTO o historial).</p>
+          </li>
+          <li>
+            <strong>Recibís tu estimación y coordinamos</strong>
+            <p>Te llega un correo automático con tu código de seguimiento y el enlace para una charla corta de 15 minutos.</p>
+          </li>
+          <li>
+            <strong>Tablero listo para probar 30 días</strong>
+            <p>Cargamos tus vehículos y te queda funcionando con alertas activas. Al día 30 decidís si seguimos o no.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Estimador (pico visual de contraste) -->
+    <section class="surface" id="estimador">
+      <div class="container">
+        <h2>Calculá tu tarifa mensual luego del piloto</h2>
+        <p class="section-desc">Los primeros 30 días no tienen costo. Si decidís continuar después de la prueba, este valor orientativo usa la misma fórmula de tu Google Sheets (margen bruto real del 65% e inflación IPC INDEC octubre 2026: 2,2% mensual).</p>
+        <div class="calc-panel">
+          <div class="field">
+            <label for="fleetSize">
+              <span>Cantidad de vehículos o equipos</span>
+              <output id="fleetSizeOut" class="tabular" for="fleetSize">5 unidades</output>
+            </label>
+            <input type="range" id="fleetSize" min="3" max="20" step="1" value="5" />
+            <div class="range-scale tabular">
+              <span>3 unidades</span>
+              <span>10 unidades</span>
+              <span>20 unidades</span>
+            </div>
+          </div>
+          <div class="price-box" aria-live="polite">
+            <div class="price-label">Abono mensual estimado (ARS)</div>
+            <div class="price-value tabular" id="monthlyPrice">$48.500</div>
+            <p class="price-sub tabular" id="perUnitPrice">$9.700 por unidad al mes · Incluye alta y soporte.</p>
+            <p class="price-compare">Referencia local: Flota360 Esencial parte de <span class="tabular">$40.000 + IVA/mes</span> (hasta 13 unidades, autogestionado).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Solicitud y FAQ -->
+    <section id="solicitud">
+      <div class="container split-layout">
+        <div>
+          <h2>Reservá uno de los 3 lugares del piloto</h2>
+          <p class="section-desc" style="margin-bottom: 20px;">Dejanos tus datos y te respondemos al instante con los pasos siguientes para cargar tus vehículos.</p>
+          <p style="font-size: 14px; color: var(--ink-muted); margin: 0 0 28px;">¿Preferís escribir directo?<br />
+            <a id="waDirectLink" href="#solicitud" style="font-weight: 700; color: var(--ink); display: inline-flex; align-items: center; min-height: 44px;">Hablar por WhatsApp (Alto Valle)</a>
+          </p>
+
+          <div class="faq">
+            <details open>
+              <summary>¿Tengo que cargar una tarjeta para el piloto?</summary>
+              <p>No. Probás el sistema durante 30 días sin costo ni compromiso. Si no te ahorra tiempo, te quedás con tus datos exportados.</p>
+            </details>
+            <details>
+              <summary>¿Sirve para flotas mixtas (pick-ups, utilitarios y autos)?</summary>
+              <p>Sí. Cada unidad lleva sus propios intervalos de aceite, filtros, distribución, neumáticos y vencimiento de RTO o seguro.</p>
+            </details>
+            <details>
+              <summary>¿Cómo se actualiza el abono en Argentina?</summary>
+              <p>Parte de una fórmula abierta vinculada al tiempo de gestión y al último IPC mensual del INDEC, redondeada a múltiplos de $500.</p>
+            </details>
+          </div>
+        </div>
+
+        <div class="card">
+          <form id="pilotForm" novalidate>
+            <div class="form-grid">
+              <div class="input-group">
+                <label for="nombre">Nombre y apellido</label>
+                <input id="nombre" name="nombre" type="text" required maxlength="100" autocomplete="name" placeholder="Ej. Martín López" />
+              </div>
+              <div class="input-group">
+                <label for="empresa">Empresa o rubro</label>
+                <input id="empresa" name="empresa" type="text" required maxlength="120" autocomplete="organization" placeholder="Ej. Servicios eléctricos" />
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="input-group">
+                <label for="email">Correo electrónico</label>
+                <input id="email" name="email" type="email" required maxlength="120" autocomplete="email" placeholder="nombre@empresa.com" />
+              </div>
+              <div class="input-group">
+                <label for="whatsapp">WhatsApp</label>
+                <input id="whatsapp" name="whatsapp" type="tel" required maxlength="30" autocomplete="tel" placeholder="299 555 0000" />
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="input-group">
+                <label for="cantidad">Cantidad de vehículos</label>
+                <input id="cantidad" name="cantidad" type="number" min="1" max="999" step="1" value="5" required class="tabular" />
+              </div>
+              <div class="input-group">
+                <label for="tipoFlota">Tipo principal de flota</label>
+                <select id="tipoFlota" name="tipoFlota">
+                  <option value="Utilitarios / Pick-ups">Utilitarios / Pick-ups</option>
+                  <option value="Autos / Sedanes">Autos / Sedanes</option>
+                  <option value="Camiones / Maquinaria">Camiones / Maquinaria</option>
+                  <option value="Flota mixta">Flota mixta</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 8px;">Enviar solicitud de piloto</button>
+            <div class="form-error" id="formError" role="alert"></div>
+            <div class="form-feedback" id="formFeedback" role="status"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>Flota al Día · Cipolletti y Neuquén (Alto Valle)</span>
+      <span>Valores orientativos en ARS sujetos a confirmación antes de iniciar.</span>
+    </div>
+  </footer>
+
+  <!-- Barra de navegación inferior (< 600px: Compact) -->
+  <nav class="bottom-nav" aria-label="Navegación móvil">
+    <a class="bottom-item" href="#inicio" data-nav="inicio" aria-current="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" stroke-linejoin="round"/></svg>
+      <span>Inicio</span>
+    </a>
+    <a class="bottom-item" href="#tablero" data-nav="tablero">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="13" width="7" height="7" rx="1.5"/></svg>
+      <span>Tablero</span>
+    </a>
+    <a class="bottom-item" href="#estimador" data-nav="estimador">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 12h2m4 0h2M8 16h2m4 0h2" stroke-linecap="round"/></svg>
+      <span>Precio</span>
+    </a>
+    <a class="bottom-item" href="#solicitud" data-nav="solicitud">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke-linejoin="round"/></svg>
+      <span>Piloto</span>
+    </a>
+  </nav>
+
+  <!-- Panel lateral / Bottom sheet de configuración -->
+  <div class="drawer-backdrop" id="configBackdrop" aria-hidden="true"></div>
+  <aside class="drawer" id="configDrawer" role="dialog" aria-modal="true" aria-labelledby="configTitle">
+    <div class="drawer-head">
+      <h2 id="configTitle">Configurar enlaces</h2>
+      <button type="button" class="btn btn-ghost" id="closeConfig" aria-label="Cerrar panel de configuración">Cerrar</button>
+    </div>
+    <div class="drawer-body">
+      <p class="helper" style="font-size: 14px; margin: 0;">Cargá tu Google Form del Módulo 3 y tu WhatsApp real. Se guardan en este navegador y además se genera el snippet listo para pegar en <code>DEFAULT_CONFIG</code> antes de publicar.</p>
+
+      <div class="input-group" style="margin: 0;">
+        <label for="cfgFormUrl">GOOGLE_FORM_URL</label>
+        <input id="cfgFormUrl" type="url" placeholder="https://docs.google.com/forms/d/e/.../viewform" />
+        <p class="helper">Opcional: si lo dejás vacío, el formulario envía el resumen por WhatsApp.</p>
+      </div>
+
+      <div class="input-group" style="margin: 0;">
+        <label for="cfgWaNumber">WHATSAPP_NUMBER</label>
+        <input id="cfgWaNumber" type="tel" inputmode="numeric" placeholder="5492991234567" />
+        <p class="helper">Formato: <code>549</code> + característica sin <code>0</code> + número sin <code>15</code>.</p>
+      </div>
+
+      <div class="form-error" id="cfgError" role="alert" style="margin: 0;"></div>
+      <div class="form-feedback" id="cfgFeedback" role="status" style="margin: 0;"></div>
+
+      <div>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px;">
+          <strong style="font-size: 13px;">Snippet para publicar en HTML</strong>
+          <button type="button" class="btn btn-ghost" id="copySnippet" style="min-height: 36px; padding: 4px 10px; font-size: 13px;">Copiar</button>
+        </div>
+        <div class="code-snippet" id="snippetPreview"></div>
+      </div>
+
+      <p class="helper" style="margin: 0;">
+        Planilla vinculada: <a href="https://docs.google.com/spreadsheets/d/1u1RSLcT4j3PE_skM2PuYoYCfiCBjvd6Z_xBH4cyMQ_g/edit?usp=drivesdk&amp;ouid=115763358236578015327" target="_blank" rel="noopener" style="font-weight: 600;">Abrir Google Sheets</a>
+      </p>
+    </div>
+    <div class="drawer-footer">
+      <button type="button" class="btn btn-secondary" id="resetConfig">Restablecer</button>
+      <button type="button" class="btn btn-primary" id="saveConfig">Guardar enlaces</button>
+    </div>
+  </aside>
+
+  <script>
+    // === CONFIGURACIÓN POR DEFECTO (pegá acá tu snippet antes de publicar) ===
+    const DEFAULT_CONFIG = {
+      googleFormUrl: 'https://forms.gle/uTVdueMz84X2W5Di9',
+      whatsappNumber: ''
+    };
+    const STORAGE_KEY = 'flota_al_dia_config_v4';
+
+    // Parámetros idénticos a la pestaña Parametros de Google Sheets (B2:B9)
+    const PARAMS = {
+      valorHora: 12000,
+      horasFijas: 0.333,
+      horasAlta: 0.25,
+      horasVeh: 0.133,
+      contingencia: 0.08,
+      margen: 0.65,
+      fechaBase: new Date(2026, 9, 1), // 2026-10-01
+      ipcMensual: 0.022
+    };
+
+    // Formateadores locales (break-ui: plurales y cifras consistentes)
+    const nfARS = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+    const nfInt = new Intl.NumberFormat('es-AR');
+    const prEs = new Intl.PluralRules('es-AR');
+
+    function formatUnidades(n) {
+      return `${nfInt.format(n)} ${prEs.select(n) === 'one' ? 'unidad' : 'unidades'}`;
+    }
+
+    function formatARS(valor) {
+      return '$' + nfARS.format(Math.round(valor));
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    const SAMPLE_UNITS = [
+      {
+        id: 'u1',
+        name: 'Pick-up 4x4 · Unidad 01',
+        short: 'Service 10.000 km · 420 km restantes',
+        status: 'warn',
+        statusLabel: 'Próximo',
+        km: '89.580 km',
+        nextService: '90.000 km o 05/01/2027',
+        rto: 'Vigente hasta 08/2027 (N1)',
+        note: 'Conviene reservar turno esta semana para evitar pasarse del intervalo de aceite y filtro de combustible.'
+      },
+      {
+        id: 'u2',
+        name: 'Utilitario · Unidad 02',
+        short: 'RTO Carga N1 · Vence en 9 días',
+        status: 'due',
+        statusLabel: 'Urgente',
+        km: '64.210 km',
+        nextService: '70.000 km o 04/2027',
+        rto: 'Vence el 02/01/2027 (N1)',
+        note: 'Alerta disparada por fecha antes de llegar al kilometraje. Referencia RTO Río Negro N1: $119.240.'
+      },
+      {
+        id: 'u3',
+        name: 'Furgón taller · Unidad 03',
+        short: 'Distribución y frenos · Al día',
+        status: 'ok',
+        statusLabel: 'Al día',
+        km: '96.400 km',
+        nextService: '120.000 km o 11/2027',
+        rto: 'Vigente hasta 09/2027 (N1)',
+        note: 'Sin vencimientos próximos. Último cambio de kit de distribución registrado y respaldado.'
+      },
+      {
+        id: 'u4',
+        name: 'Pick-up 4x2 · Unidad 04',
+        short: 'Aceite y filtros · 5.800 km restantes',
+        status: 'ok',
+        statusLabel: 'Al día',
+        km: '34.200 km',
+        nextService: '40.000 km o 04/2027',
+        rto: 'Vigente hasta 10/2027 (N1)',
+        note: 'Operando dentro de parámetros normales. Próxima revisión estimada en 4 meses según promedio mensual.'
+      }
+    ];
+
+    function loadConfig() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return { ...DEFAULT_CONFIG };
+        const parsed = JSON.parse(raw);
+        return {
+          googleFormUrl: typeof parsed.googleFormUrl === 'string' ? parsed.googleFormUrl : DEFAULT_CONFIG.googleFormUrl,
+          whatsappNumber: typeof parsed.whatsappNumber === 'string' ? parsed.whatsappNumber : DEFAULT_CONFIG.whatsappNumber
+        };
+      } catch {
+        return { ...DEFAULT_CONFIG };
+      }
+    }
+
+    let appConfig = loadConfig();
+
+    function saveConfigToStorage(cfg) {
+      appConfig = cfg;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch {}
+      applyConfigUI();
+    }
+
+    function applyConfigUI() {
+      const hasForm = Boolean(appConfig.googleFormUrl);
+      const hasCustomWa = Boolean(appConfig.whatsappNumber);
+      const dot = document.getElementById('configDot');
+      const label = document.getElementById('configBtnLabel');
+
+      if (hasForm || hasCustomWa) {
+        dot.classList.add('ready');
+        label.textContent = 'Enlaces listos';
+      } else {
+        dot.classList.remove('ready');
+        label.textContent = 'Configurar enlaces';
+      }
+
+      const waDirect = document.getElementById('waDirectLink');
+      if (appConfig.whatsappNumber) {
+        waDirect.href = `https://wa.me/${appConfig.whatsappNumber}?text=${encodeURIComponent(
+          'Hola, vi la página del piloto de mantenimiento de flotas y quiero consultar disponibilidad.'
+        )}`;
+        waDirect.textContent = 'Hablar por WhatsApp (Alto Valle)';
+        waDirect.target = '_blank';
+        waDirect.rel = 'noopener';
+      } else {
+        waDirect.href = 'mailto:flotaaldiasoporte@gmail.com?subject=Consulta%20Piloto%20Flota%20al%20D%C3%ADa';
+        waDirect.textContent = 'Escribir a flotaaldiasoporte@gmail.com';
+        waDirect.removeAttribute('target');
+        waDirect.removeAttribute('rel');
+      }
+
+      document.getElementById('snippetPreview').textContent =
+`const DEFAULT_CONFIG = {
+  googleFormUrl: '${appConfig.googleFormUrl}',
+  whatsappNumber: '${appConfig.whatsappNumber}'
+};`;
+    }
+
+    function calcularTarifa(cantidad) {
+      const n = Math.max(1, Math.min(999, Math.floor(Number(cantidad) || 1)));
+      const hoy = new Date();
+      const meses = Math.max(
+        0,
+        (hoy.getFullYear() - PARAMS.fechaBase.getFullYear()) * 12 +
+          (hoy.getMonth() - PARAMS.fechaBase.getMonth())
+      );
+      const costoBase =
+        PARAMS.valorHora *
+        (PARAMS.horasFijas + PARAMS.horasAlta + n * PARAMS.horasVeh) *
+        (1 + PARAMS.contingencia);
+      const factorInflacion = Math.pow(1 + PARAMS.ipcMensual, meses);
+      const tarifaBruta = (costoBase / (1 - PARAMS.margen)) * factorInflacion;
+      return Math.ceil(tarifaBruta / 500) * 500;
+    }
+
+    // Lista–Detalle interactivo con transición de continuidad y estado vacío de respaldo
+    let selectedUnitId = SAMPLE_UNITS.length ? SAMPLE_UNITS[0].id : null;
+    const unitListEl = document.getElementById('unitList');
+    const unitDetailEl = document.getElementById('unitDetail');
+
+    function renderListDetail(animateDetail) {
+      if (!SAMPLE_UNITS.length) {
+        unitListEl.innerHTML = '';
+        unitDetailEl.innerHTML = `
+          <div class="empty-state">
+            <p style="margin:0;">No hay unidades cargadas en esta vista.</p>
+            <a class="btn btn-primary" href="#solicitud">Pedir carga inicial gratis</a>
+          </div>
+        `;
+        return;
+      }
+
+      unitListEl.innerHTML = '';
+      SAMPLE_UNITS.forEach((u) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'unit-btn';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', String(u.id === selectedUnitId));
+        btn.innerHTML = `
+          <div class="unit-info">
+            <div class="unit-name">${escapeHtml(u.name)}</div>
+            <div class="unit-sub">${escapeHtml(u.short)}</div>
+          </div>
+          <span class="status status-${escapeHtml(u.status)}">${escapeHtml(u.statusLabel)}</span>
+        `;
+        btn.addEventListener('click', () => {
+          if (selectedUnitId === u.id) return;
+          selectedUnitId = u.id;
+          renderListDetail(true);
+        });
+        unitListEl.appendChild(btn);
+      });
+
+      const active = SAMPLE_UNITS.find((u) => u.id === selectedUnitId) || SAMPLE_UNITS[0];
+      if (animateDetail) {
+        unitDetailEl.classList.remove('detail-swap');
+        void unitDetailEl.offsetWidth;
+        unitDetailEl.classList.add('detail-swap');
+      }
+
+      unitDetailEl.innerHTML = `
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
+            <h3 style="margin:0; font-size:20px;">${escapeHtml(active.name)}</h3>
+            <span class="status status-${escapeHtml(active.status)}">${escapeHtml(active.statusLabel)}</span>
+          </div>
+          <div class="detail-metrics">
+            <div class="metric-box">
+              <div class="metric-label">Odómetro actual</div>
+              <div class="metric-val tabular">${escapeHtml(active.km)}</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Próximo service</div>
+              <div class="metric-val tabular">${escapeHtml(active.nextService)}</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Vencimiento RTO</div>
+              <div class="metric-val tabular">${escapeHtml(active.rto)}</div>
+            </div>
+          </div>
+        </div>
+        <p class="detail-note">${escapeHtml(active.note)}</p>
+      `;
+    }
+
+    renderListDetail(false);
+
+    // Estimador en vivo
+    const fleetSize = document.getElementById('fleetSize');
+    const fleetSizeOut = document.getElementById('fleetSizeOut');
+    const monthlyPrice = document.getElementById('monthlyPrice');
+    const perUnitPrice = document.getElementById('perUnitPrice');
+    const cantidadInput = document.getElementById('cantidad');
+
+    function updateEstimator() {
+      const n = Number(fleetSize.value);
+      const total = calcularTarifa(n);
+      const unit = Math.round(total / n);
+      fleetSizeOut.textContent = formatUnidades(n);
+      monthlyPrice.textContent = formatARS(total);
+      perUnitPrice.textContent = `${formatARS(unit)} por unidad al mes · Incluye alta y soporte.`;
+      cantidadInput.value = n;
+    }
+
+    fleetSize.addEventListener('input', updateEstimator);
+    updateEstimator();
+
+    // Navegación activa según scroll
+    const navAnchors = document.querySelectorAll('[data-nav]');
+    const sections = ['inicio', 'tablero', 'estimador', 'solicitud']
+      .map((id) => document.getElementById(id))
+      .filter(Boolean);
+
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const id = entry.target.id;
+            navAnchors.forEach((el) => {
+              el.setAttribute('aria-current', el.dataset.nav === id ? 'true' : 'false');
+            });
+          }
+        });
+      }, { rootMargin: '-35% 0px -55% 0px' });
+      sections.forEach((sec) => io.observe(sec));
+    }
+
+    // Drawer / Bottom Sheet de configuración (con confirmación de 2 clics para restablecer)
+    const drawer = document.getElementById('configDrawer');
+    const backdrop = document.getElementById('configBackdrop');
+    const cfgFormUrl = document.getElementById('cfgFormUrl');
+    const cfgWaNumber = document.getElementById('cfgWaNumber');
+    const cfgError = document.getElementById('cfgError');
+    const cfgFeedback = document.getElementById('cfgFeedback');
+    const resetBtn = document.getElementById('resetConfig');
+
+    let lastTrigger = null;
+    let resetArmed = false;
+
+    function disarmReset() {
+      resetArmed = false;
+      resetBtn.textContent = 'Restablecer';
+      resetBtn.classList.remove('btn-danger-outline');
+      resetBtn.classList.add('btn-secondary');
+    }
+
+    function openDrawer(triggerEl) {
+      lastTrigger = triggerEl || document.activeElement;
+      cfgFormUrl.value = appConfig.googleFormUrl;
+      cfgWaNumber.value = appConfig.whatsappNumber;
+      cfgError.style.display = 'none';
+      cfgFeedback.style.display = 'none';
+      disarmReset();
+      drawer.classList.add('open');
+      backdrop.classList.add('open');
+      setTimeout(() => cfgFormUrl.focus(), 60);
+    }
+
+    function closeDrawer() {
+      drawer.classList.remove('open');
+      backdrop.classList.remove('open');
+      disarmReset();
+      if (lastTrigger && typeof lastTrigger.focus === 'function') lastTrigger.focus();
+    }
+
+    ['openConfigTop', 'openConfigRail'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', () => openDrawer(el));
+    });
+    document.getElementById('closeConfig').addEventListener('click', closeDrawer);
+    backdrop.addEventListener('click', closeDrawer);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && drawer.classList.contains('open')) closeDrawer();
+    });
+
+    document.getElementById('saveConfig').addEventListener('click', () => {
+      cfgError.style.display = 'none';
+      cfgFeedback.style.display = 'none';
+      disarmReset();
+
+      const url = cfgFormUrl.value.trim();
+      const wa = cfgWaNumber.value.replace(/\D/g, '');
+
+      if (url && !/^https:\/\/.+/i.test(url)) {
+        cfgError.textContent = 'La URL de Google Form debe empezar con https://';
+        cfgError.style.display = 'block';
+        return;
+      }
+      if (!wa || wa.length < 10) {
+        cfgError.textContent = 'Ingresá un número de WhatsApp válido (ej. 5492991234567).';
+        cfgError.style.display = 'block';
+        return;
+      }
+
+      saveConfigToStorage({ googleFormUrl: url, whatsappNumber: wa });
+      cfgFeedback.textContent = 'Enlaces guardados y activos en este navegador.';
+      cfgFeedback.style.display = 'block';
+    });
+
+    resetBtn.addEventListener('click', () => {
+      if (!resetArmed) {
+        resetArmed = true;
+        resetBtn.textContent = 'Confirmar restablecer';
+        resetBtn.classList.remove('btn-secondary');
+        resetBtn.classList.add('btn-danger-outline');
+        return;
+      }
+      saveConfigToStorage({ ...DEFAULT_CONFIG });
+      cfgFormUrl.value = DEFAULT_CONFIG.googleFormUrl;
+      cfgWaNumber.value = DEFAULT_CONFIG.whatsappNumber;
+      cfgError.style.display = 'none';
+      cfgFeedback.textContent = 'Se restablecieron los valores por defecto.';
+      cfgFeedback.style.display = 'block';
+      disarmReset();
+    });
+
+    document.getElementById('copySnippet').addEventListener('click', async () => {
+      const text = document.getElementById('snippetPreview').textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+        cfgFeedback.textContent = 'Snippet copiado al portapapeles.';
+        cfgFeedback.style.display = 'block';
+      } catch {
+        cfgError.textContent = 'No se pudo copiar automático; seleccionalo desde el recuadro.';
+        cfgError.style.display = 'block';
+      }
+    });
+
+    // Formulario de piloto (escape HTML + validación de límites reales)
+    const form = document.getElementById('pilotForm');
+    const formError = document.getElementById('formError');
+    const formFeedback = document.getElementById('formFeedback');
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      formError.style.display = 'none';
+      formFeedback.style.display = 'none';
+
+      const nombre = document.getElementById('nombre').value.trim();
+      const empresa = document.getElementById('empresa').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const whatsapp = document.getElementById('whatsapp').value.trim();
+      const cantidad = Math.floor(Number(document.getElementById('cantidad').value));
+      const tipoFlota = document.getElementById('tipoFlota').value;
+
+      if (!nombre || !empresa || !email || !email.includes('@') || !whatsapp || !Number.isFinite(cantidad) || cantidad < 1 || cantidad > 999) {
+        formError.textContent = 'Revisá que nombre, empresa, correo válido, WhatsApp y una cantidad entre 1 y 999 vehículos estén completos.';
+        formError.style.display = 'block';
+        return;
+      }
+
+      const estimacion = calcularTarifa(cantidad);
+
+      if (appConfig.googleFormUrl) {
+        window.open(appConfig.googleFormUrl, '_blank', 'noopener');
+        formFeedback.textContent = `Abrimos tu Google Form oficial para confirmar el piloto de ${formatUnidades(cantidad)} (referencia post-piloto: ${formatARS(estimacion)}/mes).`;
+        formFeedback.style.display = 'block';
+        return;
+      }
+
+      const mensajeWA = `Hola! Quiero pedir un lugar en el piloto gratis de 30 días.\n• Nombre: ${nombre}\n• Empresa: ${empresa}\n• Email: ${email}\n• WhatsApp: ${whatsapp}\n• Flota: ${formatUnidades(cantidad)} (${tipoFlota})\n• Estimación post-piloto vista en la web: ${formatARS(estimacion)}/mes`;
+      const waUrl = `https://wa.me/${appConfig.whatsappNumber}?text=${encodeURIComponent(mensajeWA)}`;
+
+      formFeedback.innerHTML = `Solicitud lista para <strong>${escapeHtml(empresa)}</strong> (${escapeHtml(formatUnidades(cantidad))} · referencia post-piloto: ${escapeHtml(formatARS(estimacion))}/mes). <a href="${escapeHtml(waUrl)}" target="_blank" rel="noopener" style="font-weight:700; text-decoration:underline;">Enviar por WhatsApp ahora</a>.`;
+      formFeedback.style.display = 'block';
+    });
+
+    applyConfigUI();
+  </script>
+</body>
+</html>
